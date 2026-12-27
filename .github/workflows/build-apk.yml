@@ -1,0 +1,63 @@
+name: Build My Porsnol Gallary APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Unzip Android source
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP="$(ls -1 *.zip | head -n 1)"
+          echo "Source zip: $ZIP"
+          mkdir -p extracted
+          unzip -q -o "$ZIP" -d extracted
+          GRADLEW="$(find extracted -maxdepth 4 -name gradlew -type f | head -n 1)"
+          if [ -z "$GRADLEW" ]; then echo "gradlew not found"; find extracted -maxdepth 3 -type f | head -n 100; exit 1; fi
+          PROJECT_DIR="$(dirname "$GRADLEW")"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Project dir: $PROJECT_DIR"
+          ls -la "$PROJECT_DIR"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Build debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$PROJECT_DIR"
+          chmod +x ./gradlew
+          ./gradlew --no-daemon assembleDebug
+          find . -path '*/build/outputs/apk/*' -name '*.apk' -print
+
+      - name: Prepare APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$(find "$PROJECT_DIR" -path '*/build/outputs/apk/*' -name '*.apk' | head -n 1)"
+          if [ -z "$APK" ]; then echo "APK not found"; exit 1; fi
+          mkdir -p dist
+          cp "$APK" "dist/My-Porsnol-Gallary.apk"
+          ls -lh dist/My-Porsnol-Gallary.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: My-Porsnol-Gallary-APK
+          path: dist/My-Porsnol-Gallary.apk
+          if-no-files-found: error
